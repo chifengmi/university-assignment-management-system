@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.homework.mapper.UserMapper">
+
+    <!-- 用户表字段映射 -->
+    <resultMap id="BaseResultMap" type="com.homework.entity.User">
+        <id column="id" property="id"/>
+        <result column="username" property="username"/>
+        <result column="password" property="password"/>
+        <result column="real_name" property="realName"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="role" property="role"/>
+        <result column="gender" property="gender"/>
+        <result column="email" property="email"/>
+        <result column="phone" property="phone"/>
+        <result column="avatar" property="avatar"/>
+        <result column="status" property="status"/>
+        <result column="last_login_time" property="lastLoginTime"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <!-- 根据用户名查询 -->
+    <select id="findByUsername" resultMap="BaseResultMap">
+        SELECT * FROM sys_user WHERE username = #{username} LIMIT 1
+    </select>
+
+    <!-- 根据ID查询 -->
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT * FROM sys_user WHERE id = #{id}
+    </select>
+
+    <!-- 查询全部用户(管理员用, 不返回密码字段) -->
+    <select id="findAll" resultMap="BaseResultMap">
+        SELECT id, username, real_name, student_no, role, gender, email, phone, avatar, status, last_login_time, created_at, updated_at
+        FROM sys_user
+        ORDER BY role ASC, created_at ASC
+    </select>
+
+    <!-- 插入新用户 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (username, password, real_name, student_no, role, gender, email, phone, status)
+        VALUES (#{username}, #{password}, #{realName}, #{studentNo}, #{role}, #{gender}, #{email}, #{phone}, #{status})
+    </insert>
+
+    <!-- 更新用户信息 -->
+    <update id="updateById">
+        UPDATE sys_user
+        <set>
+            <if test="realName != null">real_name = #{realName},</if>
+            <if test="studentNo != null">student_no = #{studentNo},</if>
+            <if test="role != null">role = #{role},</if>
+            <if test="gender != null">gender = #{gender},</if>
+            <if test="email != null">email = #{email},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="avatar != null">avatar = #{avatar},</if>
+            <if test="status != null">status = #{status},</if>
+            last_login_time = COALESCE(#{lastLoginTime}, last_login_time),
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 根据学号查询 -->
+    <select id="findByStudentNo" resultMap="BaseResultMap">
+        SELECT * FROM sys_user WHERE student_no = #{studentNo} LIMIT 1
+    </select>
+
+</mapper>

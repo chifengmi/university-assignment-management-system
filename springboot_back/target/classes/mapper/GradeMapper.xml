@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.homework.mapper.GradeMapper">
+
+    <resultMap id="BaseResultMap" type="com.homework.entity.Grade">
+        <id column="id" property="id"/>
+        <result column="submission_id" property="submissionId"/>
+        <result column="homework_id" property="homeworkId"/>
+        <result column="student_id" property="studentId"/>
+        <result column="student_name" property="studentName"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="teacher_id" property="teacherId"/>
+        <result column="teacher_name" property="teacherName"/>
+        <result column="score" property="score"/>
+        <result column="comment" property="comment"/>
+        <result column="grade_time" property="gradeTime"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <!-- 基础CRUD -->
+    <select id="findBySubmissionId" resultMap="BaseResultMap">
+        SELECT g.*,
+               s.student_name,
+               s.student_no,
+               t.real_name AS teacher_name
+        FROM hw_grade g
+        LEFT JOIN (
+            SELECT gs.id AS sub_id, u.real_name AS student_name, u.student_no
+            FROM hw_submission gs
+            LEFT JOIN sys_user u ON gs.student_id = u.id
+        ) s ON g.submission_id = s.sub_id
+        LEFT JOIN sys_user t ON g.teacher_id = t.id
+        WHERE g.submission_id = #{submissionId}
+    </select>
+
+    <!-- 某作业的全部批改记录 -->
+    <select id="findByHomeworkId" resultMap="BaseResultMap">
+        SELECT g.*,
+               u.real_name AS student_name,
+               u.student_no AS student_no,
+               t.real_name AS teacher_name
+        FROM hw_grade g
+        LEFT JOIN sys_user u ON g.student_id = u.id
+        LEFT JOIN sys_user t ON g.teacher_id = t.id
+        WHERE g.homework_id = #{homeworkId}
+        ORDER BY g.grade_time DESC
+    </select>
+
+    <!-- 某学生的全部成绩记录 -->
+    <select id="findByStudentId" resultMap="BaseResultMap">
+        SELECT g.*,
+               h.title AS homework_title,
+               c.course_name AS course_name
+        FROM hw_grade g
+        LEFT JOIN hw_homework h ON g.homework_id = h.id
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        WHERE g.student_id = #{studentId}
+        ORDER BY g.grade_time DESC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO hw_grade (submission_id, homework_id, student_id, teacher_id, score, comment)
+        VALUES (#{submissionId}, #{homeworkId}, #{studentId}, #{teacherId}, #{score}, #{comment})
+    </insert>
+
+    <update id="updateById">
+        UPDATE hw_grade
+        SET score = #{score}, comment = #{comment}
+        WHERE id = #{id}
+    </update>
+
+    <!-- ========== 统计查询 ========== -->
+
+    <!--
+        统计一: 按课程汇总各作业完成率与平均分
+        关联表: hw_homework + hw_submission + hw_grade + sys_course
+        计算逻辑: 总学生数(通过选课关系) / 已提交数 = 完成率
+                  AVG(g.score) = 平均分
+    -->
+    <select id="statsByCourse" resultType="java.util.Map">
+        SELECT
+            c.id AS course_id,
+            c.course_name,
+            COUNT(DISTINCT h.id) AS total_homeworks,
+            COUNT(DISTINCT CASE WHEN h.status IN (1,2,3) THEN h.id END) AS published_homeworks,
+            COALESCE(cs.total_students, 0) AS total_students,
+            COALESCE(SUM(CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END), 0) AS total_submissions,
+            ROUND(
+                CASE
+                WHEN cs.total_students &gt; 0 THEN
+                    SUM(CASE WHEN s.id IS NOT NULL THEN 1 ELSE 0 END) * 100.0 /
+                    (cs.total_students * COUNT(DISTINCT CASE WHEN h.status IN (1,2,3) THEN h.id END))
+                    ELSE 0
+                END, 2
+            ) AS completion_rate,
+            COALESCE(AVG(g.score), 0) AS avg_score,
+            COALESCE(MAX(g.score), 0) AS max_score,
+            COALESCE(MIN(g.score), 0) AS min_score
+        FROM sys_course c
+        LEFT JOIN hw_homework h ON h.course_id = c.id AND h.status IN (1, 2, 3)
+        LEFT JOIN hw_submission s ON s.homework_id = h.id AND s.status != 0
+        LEFT JOIN hw_grade g ON g.homework_id = h.id
+        LEFT JOIN (
+            SELECT course_id, COUNT(*) AS total_students
+            FROM sys_course_student
+            GROUP BY course_id
+        ) cs ON cs.course_id = c.id
+        <if test="courseId != null">
+            WHERE c.id = #{courseId}
+        </if>
+        GROUP BY c.id, c.course_name, cs.total_students
+        ORDER BY c.created_at DESC
+    </select>
+
+    <!--
+        统计二: 按作业粒度统计提交情况与平均分（教师查看用）
+        关联: hw_homework LEFT JOIN hw_submission LEFT JOIN hw_grade
+        包含: 提交人数、未交人数、已批改人数、平均分、最高/最低分
+    -->
+    <select id="statsByHomework" resultType="java.util.Map">
+        SELECT
+            h.id AS homework_id,
+            h.title AS title,
+            h.deadline,
+            h.total_score,
+            h.status AS homework_status,
+            c.course_name,
+            COALESCE(cs.total_students, 0) AS class_student_count,
+            COALESCE(sub_stat.submitted_count, 0) AS submitted_count,
+            COALESCE(sub_stat.submitted_count, 0) - COALESCE(grd_stat.graded_count, 0) AS ungraded_count,
+            COALESCE(grd_stat.graded_count, 0) AS graded_count,
+            COALESCE(cs.total_students, 0) - COALESCE(sub_stat.submitted_count, 0) AS not_submitted_count,
+            ROUND(COALESCE(
+                CASE WHEN cs.total_students &gt; 0
+                     THEN sub_stat.submitted_count * 100.0 / cs.total_students
+                     ELSE 0 END, 0
+            ), 2) AS submit_rate,
+            ROUND(COALESCE(grd_stat.avg_score, 0), 2) AS avg_score,
+            COALESCE(grd_stat.max_score, 0) AS max_score,
+            COALESCE(grd_stat.min_score, 0) AS min_score,
+            COALESCE(grd_stat.pass_count, 0) AS pass_count,
+            COALESCE(grd_stat.fail_count, 0) AS fail_count
+        FROM hw_homework h
+        INNER JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN (
+            SELECT course_id, COUNT(*) AS total_students
+            FROM sys_course_student GROUP BY course_id
+        ) cs ON cs.course_id = h.course_id
+        LEFT JOIN (
+            SELECT homework_id,
+                   COUNT(*) AS submitted_count
+            FROM hw_submission WHERE status != 0
+            GROUP BY homework_id
+        ) sub_stat ON sub_stat.homework_id = h.id
+        LEFT JOIN (
+            SELECT homework_id,
+                   COUNT(*) AS graded_count,
+                   AVG(score) AS avg_score,
+                   MAX(score) AS max_score,
+                   MIN(score) AS min_score,
+                   SUM(CASE WHEN score &gt;= 60 THEN 1 ELSE 0 END) AS pass_count,
+                   SUM(CASE WHEN score &lt; 60 THEN 1 ELSE 0 END) AS fail_count
+            FROM hw_grade GROUP BY homework_id
+        ) grd_stat ON grd_stat.homework_id = h.id
+        <if test="courseId != null">
+            WHERE h.course_id = #{courseId}
+        </if>
+        ORDER BY h.deadline ASC
+    </select>
+
+    <!--
+        统计三: 学生个人成绩汇总面板
+        五表关联: sys_user + hw_submission + hw_homework + hw_grade + sys_course
+        返回: 总提交数、总平均分、各课程详情列表
+    -->
+    <select id="studentScoreSummary" resultType="java.util.Map">
+        SELECT
+            stu.id AS student_id,
+            stu.real_name AS student_name,
+            stu.student_no,
+            COUNT(DISTINCT g.id) AS total_graded,
+            ROUND(COALESCE(AVG(g.score), 0), 2) AS overall_avg_score,
+            COALESCE(MAX(g.score), 0) AS highest_score,
+            COALESCE(MIN(g.score), 0) AS lowest_score,
+            SUM(CASE WHEN g.score &gt;= 90 THEN 1 ELSE 0 END) AS excellent_count,
+            SUM(CASE WHEN g.score &gt;= 80 AND g.score &lt; 90 THEN 1 ELSE 0 END) AS good_count,
+            SUM(CASE WHEN g.score &gt;= 70 AND g.score &lt; 80 THEN 1 ELSE 0 END) AS medium_count,
+            SUM(CASE WHEN g.score &gt;= 60 AND g.score &lt; 70 THEN 1 ELSE 0 END) AS pass_count,
+            SUM(CASE WHEN g.score &lt; 60 THEN 1 ELSE 0 END) AS fail_count,
+            COUNT(DISTINCT c.id) AS course_count
+        FROM sys_user stu
+        LEFT JOIN hw_submission sub ON sub.student_id = stu.id AND sub.status != 0
+        LEFT JOIN hw_homework h ON sub.homework_id = h.id
+        LEFT JOIN hw_grade g ON g.submission_id = sub.id
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        WHERE stu.id = #{studentId}
+    </select>
+
+    <!--
+        统计四: 班级成绩排名（按课程）
+        多表聚合: sys_user + hw_grade + hw_homework + sys_course_student
+    -->
+    <select id="classRanking" resultType="java.util.Map">
+        SELECT
+            u.id AS student_id,
+            u.student_no,
+            u.real_name AS student_name,
+            COUNT(g.id) AS graded_count,
+            ROUND(COALESCE(AVG(g.score), 0), 2) AS avg_score,
+            ROUND(COALESCE(SUM(g.score), 0), 2) AS total_score,
+            RANK() OVER (ORDER BY AVG(g.score) DESC) AS rank_num,
+            MAX(g.score) AS best_score,
+            MIN(g.score) AS worst_score,
+            SUM(CASE WHEN g.score &gt;= 60 THEN 1 ELSE 0 END) AS pass_count
+        FROM sys_user u
+        INNER JOIN sys_course_student cs ON cs.student_id = u.id
+        LEFT JOIN hw_submission sub ON sub.student_id = u.id AND sub.status != 0
+        LEFT JOIN hw_homework h ON sub.homework_id = h.id
+        LEFT JOIN hw_grade g ON g.submission_id = sub.id
+        WHERE u.role = 2
+        <if test="courseId != null">
+            AND cs.course_id = #{courseId}
+        </if>
+        GROUP BY u.id, u.student_no, u.real_name
+        HAVING COUNT(g.id) &gt; 0
+        ORDER BY avg_score DESC
+    </select>
+
+    <!--
+        统计五: 教师批改工作量统计
+        统计每位教师的批改数量、所教课程数等
+    -->
+    <select id="teacherWorkloadStats" resultType="java.util.Map">
+        SELECT
+            t.id AS teacher_id,
+            t.real_name AS teacher_name,
+            COUNT(DISTINCT c.id) AS course_count,
+            COUNT(DISTINCT h.id) AS homework_count,
+            COUNT(DISTINCT g.id) AS graded_count,
+            ROUND(COALESCE(AVG(g.score), 0), 2) AS avg_given_score,
+            COUNT(DISTINCT cs.student_id) AS total_students_taught
+        FROM sys_user t
+        INNER JOIN sys_course c ON c.teacher_id = t.id
+        LEFT JOIN hw_homework h ON h.course_id = c.id AND h.publisher_id = t.id
+        LEFT JOIN hw_submission sub ON sub.homework_id = h.id AND sub.status != 0
+        LEFT JOIN hw_grade g ON g.submission_id = sub.id
+        LEFT JOIN sys_course_student cs ON cs.course_id = c.id
+        WHERE t.role = 1
+          AND t.id = #{teacherId}
+        GROUP BY t.id, t.real_name
+    </select>
+
+    <!--
+        成绩矩阵: 查询某课程下所有学生的各作业提交与成绩
+        用于构建学生×作业二维矩阵
+    -->
+    <select id="findMatrixByCourseId" resultType="java.util.Map">
+        SELECT
+            cs.student_id,
+            u.student_no,
+            u.real_name AS student_name,
+            h.id AS homework_id,
+            h.title AS homework_title,
+            h.total_score,
+            h.deadline,
+            sub.id AS submission_id,
+            sub.status AS submission_status,
+            g.score,
+            g.comment,
+            g.id AS grade_id
+        FROM sys_course_student cs
+        INNER JOIN sys_user u ON cs.student_id = u.id
+        CROSS JOIN hw_homework h
+        LEFT JOIN hw_submission sub ON sub.homework_id = h.id AND sub.student_id = cs.student_id AND sub.status != 0
+        LEFT JOIN hw_grade g ON g.submission_id = sub.id
+        WHERE cs.course_id = #{courseId}
+          AND h.course_id = #{courseId}
+          AND h.status IN (1, 2, 3)
+          AND u.role = 2
+        ORDER BY u.student_no, h.deadline
+    </select>
+
+</mapper>

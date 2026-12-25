@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.homework.mapper.WithdrawRequestMapper">
+
+    <resultMap id="BaseResultMap" type="com.homework.entity.WithdrawRequest">
+        <id column="id" property="id"/>
+        <result column="course_id" property="courseId"/>
+        <result column="course_name" property="courseName"/>
+        <result column="student_id" property="studentId"/>
+        <result column="student_name" property="studentName"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="reason" property="reason"/>
+        <result column="status" property="status"/>
+        <result column="reviewer_id" property="reviewerId"/>
+        <result column="reviewer_name" property="reviewerName"/>
+        <result column="review_comment" property="reviewComment"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="reviewed_at" property="reviewedAt"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT wr.*,
+               c.course_name,
+               s.real_name AS student_name, s.student_no,
+               r.real_name AS reviewer_name
+        FROM sys_withdraw_request wr
+        LEFT JOIN sys_course c ON wr.course_id = c.id
+        LEFT JOIN sys_user s ON wr.student_id = s.id
+        LEFT JOIN sys_user r ON wr.reviewer_id = r.id
+        WHERE wr.id = #{id}
+    </select>
+
+    <select id="findByStudentId" resultMap="BaseResultMap">
+        SELECT wr.*,
+               c.course_name,
+               r.real_name AS reviewer_name
+        FROM sys_withdraw_request wr
+        LEFT JOIN sys_course c ON wr.course_id = c.id
+        LEFT JOIN sys_user r ON wr.reviewer_id = r.id
+        WHERE wr.student_id = #{studentId}
+        ORDER BY wr.created_at DESC
+    </select>
+
+    <select id="findPendingByCourseId" resultMap="BaseResultMap">
+        SELECT wr.*,
+               s.real_name AS student_name, s.student_no
+        FROM sys_withdraw_request wr
+        LEFT JOIN sys_user s ON wr.student_id = s.id
+        WHERE wr.course_id = #{courseId} AND wr.status = 0
+        ORDER BY wr.created_at ASC
+    </select>
+
+    <select id="findAllPending" resultMap="BaseResultMap">
+        SELECT wr.*,
+               c.course_name,
+               s.real_name AS student_name, s.student_no
+        FROM sys_withdraw_request wr
+        LEFT JOIN sys_course c ON wr.course_id = c.id
+        LEFT JOIN sys_user s ON wr.student_id = s.id
+        WHERE wr.status = 0
+        ORDER BY wr.created_at ASC
+    </select>
+
+    <select id="findPendingByCourseAndStudent" resultMap="BaseResultMap">
+        SELECT * FROM sys_withdraw_request
+        WHERE course_id = #{courseId} AND student_id = #{studentId} AND status = 0
+        LIMIT 1
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_withdraw_request (course_id, student_id, reason, status)
+        VALUES (#{courseId}, #{studentId}, #{reason}, 0)
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE sys_withdraw_request
+        SET status = #{status},
+            reviewer_id = #{reviewerId},
+            review_comment = #{reviewComment},
+            reviewed_at = #{reviewedAt}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -1,0 +1,22 @@
+﻿[INFO] Scanning for projects...
+[INFO] 
+[INFO] --------------------< com.homework:homework-system >--------------------
+[INFO] Building homework-system 1.0.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ homework-system ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 7 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ homework-system ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 33 source files with javac [debug release 17] to target\classes
+[INFO] /E:/project/web/htmlmax/springboot_back/src/main/java/com/homework/service/GradeService.java: E:\project\web\htmlmax\springboot_back\src\main\java\com\homework\service\GradeService.java使用了未经检查或不安全的操作。
+[INFO] /E:/project/web/htmlmax/springboot_back/src/main/java/com/homework/service/GradeService.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  5.384 s
+[INFO] Finished at: 2026-06-20T13:49:49+08:00
+[INFO] ------------------------------------------------------------------------

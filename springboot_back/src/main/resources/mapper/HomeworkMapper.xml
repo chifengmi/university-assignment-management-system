@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.homework.mapper.HomeworkMapper">
+
+    <resultMap id="BaseResultMap" type="com.homework.entity.Homework">
+        <id column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="description" property="description"/>
+        <result column="course_id" property="courseId"/>
+        <result column="course_name" property="courseName"/>
+        <result column="publisher_id" property="publisherId"/>
+        <result column="publisher_name" property="publisherName"/>
+        <result column="deadline" property="deadline"/>
+        <result column="total_score" property="totalScore"/>
+        <result column="submit_count" property="submitCount"/>
+        <result column="status" property="status"/>
+        <result column="publish_time" property="publishTime"/>
+        <result column="attachment_url" property="attachmentUrl"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <!-- 作业详情(关联课程名和发布者姓名) -->
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT h.*,
+               c.course_name AS course_name,
+               u.real_name AS publisher_name
+        FROM hw_homework h
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN sys_user u ON h.publisher_id = u.id
+        WHERE h.id = #{id}
+    </select>
+
+    <!-- 根据课程查询作业列表 -->
+    <select id="findByCourseId" resultMap="BaseResultMap">
+        SELECT h.*,
+               c.course_name AS course_name,
+               u.real_name AS publisher_name
+        FROM hw_homework h
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN sys_user u ON h.publisher_id = u.id
+        WHERE h.course_id = #{courseId}
+        ORDER BY h.deadline ASC
+    </select>
+
+    <!-- 教师发布的作业列表 -->
+    <select id="findByPublisherId" resultMap="BaseResultMap">
+        SELECT h.*,
+               c.course_name AS course_name,
+               u.real_name AS publisher_name
+        FROM hw_homework h
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN sys_user u ON h.publisher_id = u.id
+        WHERE h.publisher_id = #{publisherId}
+        ORDER BY h.created_at DESC
+    </select>
+
+    <!-- 学生可见的已发布作业列表（通过选课关系筛选） -->
+    <select id="findPublishedByStudentId" resultMap="BaseResultMap">
+        SELECT DISTINCT h.*,
+                c.course_name AS course_name,
+                pub.real_name AS publisher_name
+        FROM hw_homework h
+        INNER JOIN sys_course c ON h.course_id = c.id
+        INNER JOIN sys_course_student cs ON c.id = cs.course_id AND cs.student_id = #{studentId}
+        LEFT JOIN sys_user pub ON h.publisher_id = pub.id
+        WHERE h.status IN (1, 2)  -- 已发布或已截止的作业学生可见
+        ORDER BY h.deadline ASC
+    </select>
+
+    <!-- 查询全部作业（管理员用） -->
+    <select id="findAll" resultMap="BaseResultMap">
+        SELECT h.*,
+               c.course_name AS course_name,
+               u.real_name AS publisher_name
+        FROM hw_homework h
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN sys_user u ON h.publisher_id = u.id
+        ORDER BY h.created_at DESC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO hw_homework (title, description, course_id, publisher_id, deadline, total_score, status)
+        VALUES (#{title}, #{description}, #{courseId}, #{publisherId}, #{deadline}, #{totalScore}, #{status})
+    </insert>
+
+    <update id="updateById">
+        UPDATE hw_homework
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="deadline != null">deadline = #{deadline},</if>
+            <if test="totalScore != null">total_score = #{totalScore},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="publishTime != null">publish_time = #{publishTime},</if>
+            <if test="attachmentUrl != null">attachment_url = #{attachmentUrl},</if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateSubmitCount">
+        UPDATE hw_homework SET submit_count = submit_count + #{delta} WHERE id = #{id}
+    </update>
+
+    <!-- 定时扫描：已过截止时间但仍为"已发布"状态的作业 -->
+    <select id="findExpiredPublished" resultMap="BaseResultMap">
+        SELECT h.*,
+               c.course_name AS course_name,
+               u.real_name AS publisher_name
+        FROM hw_homework h
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        LEFT JOIN sys_user u ON h.publisher_id = u.id
+        WHERE h.status = 1 AND h.deadline &lt; NOW()
+    </select>
+
+</mapper>

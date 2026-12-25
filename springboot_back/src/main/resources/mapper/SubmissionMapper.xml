@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.homework.mapper.SubmissionMapper">
+
+    <resultMap id="BaseResultMap" type="com.homework.entity.Submission">
+        <id column="id" property="id"/>
+        <result column="homework_id" property="homeworkId"/>
+        <result column="student_id" property="studentId"/>
+        <result column="student_name" property="studentName"/>
+        <result column="student_no" property="studentNo"/>
+        <result column="content" property="content"/>
+        <result column="attachment_url" property="attachmentUrl"/>
+        <result column="file_name" property="fileName"/>
+        <result column="submit_time" property="submitTime"/>
+        <result column="late_submit" property="lateSubmit"/>
+        <result column="status" property="status"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT s.*,
+               u.real_name AS student_name,
+               u.student_no AS student_no
+        FROM hw_submission s
+        LEFT JOIN sys_user u ON s.student_id = u.id
+        WHERE s.id = #{id}
+    </select>
+
+    <select id="findByHomeworkAndStudent" resultMap="BaseResultMap">
+        SELECT s.*,
+               u.real_name AS student_name,
+               u.student_no AS student_no
+        FROM hw_submission s
+        LEFT JOIN sys_user u ON s.student_id = u.id
+        WHERE s.homework_id = #{homeworkId} AND s.student_id = #{studentId}
+          AND s.status != 0  -- 排除已撤回的记录
+        LIMIT 1
+    </select>
+
+    <!-- 作业的所有提交列表（教师批改用） -->
+    <select id="findByHomeworkId" resultMap="BaseResultMap">
+        SELECT s.*,
+               u.real_name AS student_name,
+               u.student_no AS student_no
+        FROM hw_submission s
+        LEFT JOIN sys_user u ON s.student_id = u.id
+        WHERE s.homework_id = #{homeworkId} AND s.status != 0
+        ORDER BY s.submit_time ASC
+    </select>
+
+    <!-- 学生的所有提交记录 -->
+    <select id="findByStudentId" resultMap="BaseResultMap">
+        SELECT s.*,
+               h.title AS homework_title,
+               h.deadline,
+               c.course_name AS course_name
+        FROM hw_submission s
+        LEFT JOIN hw_homework h ON s.homework_id = h.id
+        LEFT JOIN sys_course c ON h.course_id = c.id
+        WHERE s.student_id = #{studentId} AND s.status != 0
+        ORDER BY s.submit_time DESC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO hw_submission (homework_id, student_id, content, attachment_url, file_name, submit_time, late_submit, status)
+        VALUES (#{homeworkId}, #{studentId}, #{content}, #{attachmentUrl}, #{fileName}, #{submitTime}, #{lateSubmit}, #{status})
+    </insert>
+
+    <update id="updateStatusById">
+        UPDATE hw_submission SET status = #{status} WHERE id = #{id}
+    </update>
+
+</mapper>
